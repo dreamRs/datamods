@@ -520,7 +520,7 @@ convert_to <- function(data,
 
 #' Get variable(s) to convert
 #'
-#' @param vars Output of [summary_vars()]
+#' @param vars Output of `summary_vars()`
 #' @param classes_input List of inputs containing new classes
 #'
 #' @return a `data.table`.
