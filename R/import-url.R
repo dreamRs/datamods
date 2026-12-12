@@ -60,7 +60,7 @@ import_url_ui <- function(id, title = TRUE) {
 #' @export
 #'
 #' @importFrom shiny moduleServer
-#' @importFrom shiny reactiveValues observeEvent removeUI reactive req
+#' @importFrom shiny reactiveValues observeEvent removeUI reactive req debounce
 #' @importFrom htmltools tags tagList
 #'
 #' @rdname import-url
@@ -94,12 +94,23 @@ import_url_server <- function(id,
       }
     })
 
-    observeEvent(input$link, {
-      req(input$link)
+    # avoid trying to import data at each keystroke
+    link_r <- debounce(
+      r = reactive(input$link),
+      millis = getOption("datamods.import_url.debounce", default = 1000)
+    )
 
-      imported <- try(rio::import(input$link), silent = TRUE)
-      if (inherits(imported, "try-error")) # retry with explicit json format
-        imported <- try(rio::import(input$link, format = "json"), silent = TRUE)
+    observeEvent(link_r(), {
+      link <- link_r()
+      req(link)
+
+      if (!is_valid_url(link)) {
+        imported <- try(stop(i18n("Please paste a valid link in the dialog box above.")), silent = TRUE)
+      } else {
+        imported <- try(rio::import(link), silent = TRUE)
+        if (inherits(imported, "try-error")) # retry with explicit json format
+          imported <- try(rio::import(link, format = "json"), silent = TRUE)
+      }
 
       if (inherits(imported, "try-error") || NROW(imported) < 1) {
         toggle_widget(inputId = "confirm", enable = FALSE)
@@ -121,9 +132,9 @@ import_url_server <- function(id,
         )
         temporary_rv$status <- "success"
         temporary_rv$data <- imported
-        temporary_rv$name <- basename(input$link)
+        temporary_rv$name <- basename(link)
       }
-    }, ignoreInit = TRUE)
+    })
 
     observeEvent(input$see_data, {
       show_data(temporary_rv$data, title = i18n("Imported data"), type = show_data_in)
@@ -155,3 +166,31 @@ import_url_server <- function(id,
   )
 }
 
+
+# utils -------------------------------------------------------------------
+
+#' Check that a link can be imported
+#'
+#' Only remote URLs (http, https, ftp) are accepted: a local path or a
+#' `file://` URL would allow to read files on the server running the application.
+#' R serialized formats (`.rds`, `.rda`, `.RData`) are refused since
+#' unserializing untrusted data can be unsafe,
+#' set `options("datamods.import_url.allow_rdata" = TRUE)` to allow them.
+#'
+#' @param x A `character` string.
+#'
+#' @return `TRUE` or `FALSE`.
+#' @noRd
+is_valid_url <- function(x) {
+  if (!is.character(x) || length(x) != 1)
+    return(FALSE)
+  x <- trimws(x)
+  if (!grepl("^(https?|ftp)://[^/]+", x, ignore.case = TRUE))
+    return(FALSE)
+  if (!isTRUE(getOption("datamods.import_url.allow_rdata", default = FALSE))) {
+    ext <- tolower(tools::file_ext(sub("[?#].*$", "", x)))
+    if (ext %in% c("rds", "rda", "rdata"))
+      return(FALSE)
+  }
+  TRUE
+}
