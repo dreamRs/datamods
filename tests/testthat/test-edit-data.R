@@ -57,3 +57,53 @@ test_that("confirmation_window works", {
 
 
 
+
+
+test_that("edit_data_server: add a row in empty data with reactive update/delete", {
+  shiny::testServer(
+    edit_data_server,
+    args = list(
+      data_r = reactive(data.frame(x = numeric(0), y = character(0))),
+      update = reactive(TRUE),
+      delete = reactive(FALSE),
+      use_notify = FALSE
+    ),
+    {
+      data_init_r()
+      session$setInputs(col_1 = 5, col_2 = "a", add_row = 1)
+      res <- session$getReturned()()
+      expect_identical(nrow(res), 1L)
+      expect_identical(res$x, 5)
+      expect_identical(res$y, "a")
+    }
+  )
+})
+
+
+test_that("edit_data_server: only_callback doesn't show a warning", {
+  called <- FALSE
+  notified <- NULL
+  local_mocked_bindings(
+    notification_warning = function(...) notified <<- "warning",
+    notification_success = function(...) notified <<- "success"
+  )
+  shiny::testServer(
+    edit_data_server,
+    args = list(
+      data_r = reactive(data.frame(x = 1)),
+      only_callback = TRUE,
+      callback_add = function(data, row) {
+        called <<- TRUE
+        TRUE
+      }
+    ),
+    {
+      data_init_r()
+      session$setInputs(col_1 = 2, add_row = 1)
+      expect_true(called)
+      expect_identical(notified, "success")
+      # data is not modified by the module
+      expect_identical(nrow(session$getReturned()()), 1L)
+    }
+  )
+})
