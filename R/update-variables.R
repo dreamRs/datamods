@@ -165,13 +165,13 @@ update_variables_server <- function(id,
 
         old_names <- data_inputs$name
         new_names <- data_inputs$name_toset
-        new_names[new_names == "Enter new name"] <- NA
+        new_names[new_names == i18n("Enter new name")] <- NA
         new_names[is.na(new_names)] <- old_names[is.na(new_names)]
         new_names[new_names == ""] <- old_names[new_names == ""]
 
 
         new_classes <- data_inputs$class_toset
-        new_classes[new_classes == "Select new class"] <- NA
+        new_classes[new_classes == i18n("Select new class")] <- NA
 
         data_sv <- variables_r()
         vars_to_change <- get_vars_to_convert(data_sv, setNames(as.list(new_classes), old_names))
@@ -357,8 +357,8 @@ add_var_toset <- function(data, var_name, default = "") {
 #'  grid_style_column grid_editor grid_editor_opts grid_selection_row
 update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, buttonId = NULL) {
 
-  data <- add_var_toset(data, "name", "Enter new name")
-  data <- add_var_toset(data, "class", "Select new class")
+  data <- add_var_toset(data, "name", i18n("Enter new name"))
+  data <- add_var_toset(data, "class", i18n("Select new class"))
 
   gridTheme <- getOption("datagrid.theme")
   if (length(gridTheme) < 1) {
@@ -374,7 +374,15 @@ update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, b
   grid <- grid_columns(
     grid = grid,
     columns = c("name", "name_toset", "class", "class_toset", "n_missing", "p_complete", "n_unique"),
-    header = c("Name", "New name", "Class", "New class", "Missing values", "Complete obs.", "Unique values"),
+    header = c(
+      i18n("Name"),
+      i18n("New name"),
+      i18n("Class"),
+      i18n("New class"),
+      i18n("Missing values"),
+      i18n("Complete obs."),
+      i18n("Unique values")
+    ),
     minWidth = 120
   )
   grid <- grid_format(
@@ -401,7 +409,7 @@ update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, b
     grid = grid,
     column = "class_toset",
     type = "select",
-    choices = c("Select new class", "character", "factor", "numeric", "integer", "date", "datetime")
+    choices = c(i18n("Select new class"), "character", "factor", "numeric", "integer", "date", "datetime")
   )
   grid <- grid_editor_opts(
     grid = grid,

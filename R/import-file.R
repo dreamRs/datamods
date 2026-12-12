@@ -116,7 +116,7 @@ import_file_ui <- function(id,
         shinyWidgets::dropMenu(
           actionButton(
             inputId = ns("dropdown_params"),
-            label = ph("gear", title = "Parameters"),
+            label = ph("gear", title = i18n("Parameters")),
             width = "50px",
             class = "px-1"
           ),

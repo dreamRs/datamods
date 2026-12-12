@@ -4,6 +4,10 @@
   else x
 }
 
+# Cache for results that are costly to compute and don't change during an R session
+.datamods_cache <- new.env(parent = emptyenv())
+.datamods_cache$dims <- list()
+
 dropNulls <- function(x) {
   x[!vapply(x, is.null, FUN.VALUE = logical(1))]
 }

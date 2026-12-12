@@ -30,7 +30,7 @@ select_group_ui <- function(
   id,
   params,
   label = NULL,
-  btn_reset_label = "Reset filters",
+  btn_reset_label = i18n("Reset filters"),
   inline = TRUE,
   vs_args = list()
 ) {
