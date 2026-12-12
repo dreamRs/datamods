@@ -226,6 +226,10 @@ import_file_server <- function(id,
       temporary_rv$data <- NULL
       temporary_rv$name <- NULL
       temporary_rv$status <- NULL
+      temporary_rv$code <- NULL
+      imported_rv$data <- NULL
+      imported_rv$name <- NULL
+      imported_rv$code <- NULL
     })
 
     output$container_confirm_btn <- renderUI({

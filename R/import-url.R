@@ -84,17 +84,13 @@ import_url_server <- function(id,
       temporary_rv$data <- NULL
       temporary_rv$name <- NULL
       temporary_rv$status <- NULL
+      imported_rv$data <- NULL
+      imported_rv$name <- NULL
     })
 
     output$container_confirm_btn <- renderUI({
       if (identical(trigger_return, "button")) {
         button_import()
-      }
-    })
-
-    observeEvent(input$trigger, {
-      if (identical(trigger_return, "change")) {
-        hideUI(selector = paste0("#", ns("confirm-button")))
       }
     })
 

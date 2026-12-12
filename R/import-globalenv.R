@@ -126,6 +126,8 @@ import_globalenv_server <- function(id,
       temporary_rv$data <- NULL
       temporary_rv$name <- NULL
       temporary_rv$status <- NULL
+      imported_rv$data <- NULL
+      imported_rv$name <- NULL
     })
 
     output$container_valid_btn <- renderUI({
@@ -155,13 +157,6 @@ import_globalenv_server <- function(id,
         choices = choices,
         choicesOpt = choicesOpt
       )
-    })
-
-
-    observeEvent(input$trigger, {
-      if (identical(trigger_return, "change")) {
-        hideUI(selector = paste0("#", ns("container_valid_btn")))
-      }
     })
 
 
@@ -309,9 +304,9 @@ get_env_data <- function(obj, env = globalenv()) {
   re <- regexpr(pattern = "\\(([^\\)]+)\\)", text = obj)
   obj_ <- substr(x = obj, start = re + 1, stop = re + attr(re, "match.length") - 2)
   obj <- gsub(pattern = "\\s.*", replacement = "", x = obj)
-  if (obj %in% ls(name = env)) {
-    get(x = obj, envir = env)
-  } else if (!is.null(pkg) && !identical(pkg, "")) {
+  # if a package is specified, it takes precedence over an object
+  # with the same name in the environment
+  if (!is.null(pkg) && !identical(pkg, "")) {
     res <- suppressWarnings(try(
       get(utils::data(list = obj, package = pkg, envir = environment())), silent = TRUE
     ))
@@ -319,6 +314,8 @@ get_env_data <- function(obj, env = globalenv()) {
       return(res)
     data(list = obj_, package = pkg, envir = environment())
     get(obj, envir = environment())
+  } else if (obj %in% ls(name = env)) {
+    get(x = obj, envir = env)
   } else {
     NULL
   }

@@ -41,3 +41,13 @@ test_that("list_pkg_data works", {
   expect_is(list_pkg_data("datasets"), "character")
 })
 
+
+
+test_that("get_env_data: package dataset takes precedence over object in environment", {
+  env <- new.env()
+  assign("iris", head(iris, 2), envir = env)
+  obj <- "iris"
+  attr(obj, "package") <- "datasets"
+  expect_identical(nrow(get_env_data(obj, env = env)), 150L)
+  expect_identical(nrow(get_env_data("iris", env = env)), 2L)
+})
