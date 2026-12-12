@@ -129,7 +129,7 @@ update_variables_server <- function(id,
 
       variables_r <- reactive({
         shiny::validate(
-          shiny::need(data(), i18n("No data to display."))
+          shiny::need(data_r(), i18n("No data to display."))
         )
         data <- data_r()
         if (isTRUE(return_data_on_init)) {
@@ -432,7 +432,7 @@ update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, b
 #' @noRd
 #'
 #' @importFrom utils type.convert
-#' @importFrom rlang sym expr
+#' @importFrom rlang sym expr call2 %||%
 #'
 #' @examples
 #' dat <- data.frame(
@@ -484,10 +484,20 @@ convert_to <- function(data,
       setNames(list(expr(as.factor(!!sym(variable)))), variable)
     )
   } else if (identical(new_class, "numeric")) {
-    data[[variable]] <- as.numeric(type.convert(data[[variable]], as.is = TRUE, ...))
+    x <- data[[variable]]
+    data[[variable]] <- as.numeric(type.convert(x, as.is = TRUE, ...))
+    dec <- args$dec %||% "."
+    # generated code must give the same result as the conversion above
+    code_expr <- if (!identical(dec, ".") && (is.character(x) || is.factor(x))) {
+      expr(as.numeric(type.convert(!!sym(variable), as.is = TRUE, dec = !!dec)))
+    } else if (is.factor(x)) {
+      expr(as.numeric(as.character(!!sym(variable))))
+    } else {
+      expr(as.numeric(!!sym(variable)))
+    }
     attr(data, "code_03_convert") <- c(
       attr(data, "code_03_convert"),
-      setNames(list(expr(as.numeric(!!sym(variable)))), variable)
+      setNames(list(code_expr), variable)
     )
   } else if (identical(new_class, "integer")) {
     data[[variable]] <- as.integer(x = data[[variable]], ...)
@@ -496,16 +506,18 @@ convert_to <- function(data,
       setNames(list(expr(as.integer(!!sym(variable)))), variable)
     )
   } else if (identical(new_class, "date")) {
-    data[[variable]] <- as.Date(x = data[[variable]], ...)
+    x <- data[[variable]]
+    data[[variable]] <- as.Date(x = x, ...)
     attr(data, "code_03_convert") <- c(
       attr(data, "code_03_convert"),
-      setNames(list(expr(as.Date(!!sym(variable), origin = !!args$origin))), variable)
+      setNames(list(code_convert_time("as.Date", x, variable, args)), variable)
     )
   } else if (identical(new_class, "datetime")) {
-    data[[variable]] <- as.POSIXct(x = data[[variable]], ...)
+    x <- data[[variable]]
+    data[[variable]] <- as.POSIXct(x = x, ...)
     attr(data, "code_03_convert") <- c(
       attr(data, "code_03_convert"),
-      setNames(list(expr(as.POSIXct(!!sym(variable)))), variable)
+      setNames(list(code_convert_time("as.POSIXct", x, variable, args)), variable)
     )
   }
   return(data)
@@ -515,6 +527,30 @@ convert_to <- function(data,
 
 
 
+
+
+
+#' Code to convert a variable to date or datetime
+#'
+#' Only arguments used by the conversion are kept: `format` for
+#' character/factor, `origin` for numeric.
+#'
+#' @param fun Name of the function to use.
+#' @param x Values converted.
+#' @param variable Name of the variable.
+#' @param args Arguments passed to conversion.
+#'
+#' @return A `call`.
+#' @noRd
+code_convert_time <- function(fun, x, variable, args) {
+  if ((is.character(x) || is.factor(x)) && !is.null(args$format)) {
+    call2(fun, sym(variable), format = args$format)
+  } else if (is.numeric(x) && !is.null(args$origin)) {
+    call2(fun, sym(variable), origin = args$origin)
+  } else {
+    call2(fun, sym(variable))
+  }
+}
 
 
 
