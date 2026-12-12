@@ -91,6 +91,8 @@ update_factor_ui <- function(id) {
 #' @importFrom shiny moduleServer observeEvent reactive reactiveValues req bindEvent isTruthy updateActionButton
 #' @importFrom shinyWidgets updateVirtualSelect
 #' @importFrom toastui renderDatagrid datagrid grid_columns grid_colorbar
+#' @importFrom rlang call2 set_names expr sym
+#' @importFrom utils hasName
 #'
 #' @rdname update-factor
 update_factor_server <- function(id, data_r = reactive(NULL)) {
@@ -113,7 +115,7 @@ update_factor_server <- function(id, data_r = reactive(NULL)) {
       }), data_r(), input$hidden)
 
       observeEvent(input$variable, {
-        data <- req(data_r())
+        data <- req(rv$data)
         variable <- req(input$variable)
         grid <- as.data.frame(table(data[[variable]]))
         rv$data_grid <- grid
@@ -124,17 +126,18 @@ update_factor_server <- function(id, data_r = reactive(NULL)) {
           decreasing <- FALSE
           label <- tagList(
             ph("sort-descending"),
-            "Sort Levels"
+            i18n("Sort by levels")
           )
         } else {
           decreasing <- TRUE
           label <- tagList(
             ph("sort-ascending"),
-            "Sort Levels"
+            i18n("Sort by levels")
           )
         }
         updateActionButton(inputId = "sort_levels", label = as.character(label))
-        rv$data_grid <- rv$data_grid[order(rv$data_grid[[1]], decreasing = decreasing), ]
+        # sort levels alphabetically (order() on a factor uses levels order)
+        rv$data_grid <- rv$data_grid[order(as.character(rv$data_grid[[1]]), decreasing = decreasing), ]
       })
 
       observeEvent(input$sort_occurrences, {
@@ -142,13 +145,13 @@ update_factor_server <- function(id, data_r = reactive(NULL)) {
           decreasing <- FALSE
           label <- tagList(
             ph("sort-descending"),
-            i18n("Sort count")
+            i18n("Sort by count")
           )
         } else {
           decreasing <- TRUE
           label <- tagList(
             ph("sort-ascending"),
-            i18n("Sort count")
+            i18n("Sort by count")
           )
         }
         updateActionButton(inputId = "sort_occurrences", label = as.character(label))
@@ -186,18 +189,32 @@ update_factor_server <- function(id, data_r = reactive(NULL)) {
         grid
       })
 
+      # start from rv$data to keep previous updates
       data_updated_r <- reactive({
-        data <- req(data_r())
+        data <- req(rv$data)
         variable <- req(input$variable)
+        req(hasName(data, variable))
         grid <- req(input$grid_data)
         name_var <- if (isTRUE(input$new_var)) {
           paste0(variable, "_updated")
         } else {
           variable
         }
+        levels <- as.character(grid[["Var1"]])
         data[[name_var]] <- factor(
           as.character(data[[variable]]),
-          levels = grid[["Var1"]]
+          levels = levels
+        )
+        code <- call2(
+          "mutate",
+          !!!set_names(
+            list(expr(factor(as.character(!!sym(variable)), levels = !!levels))),
+            name_var
+          )
+        )
+        attr(data, "code") <- Reduce(
+          f = function(x, y) expr(!!x %>% !!y),
+          x = c(attr(data, "code"), code)
         )
         data
       })
