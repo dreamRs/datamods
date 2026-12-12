@@ -173,9 +173,14 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
         )
       })
 
+      # observers created for each variable, destroyed when variables change
+      observers_vars <- list()
       observe({
         vars <- rv$vars
-        lapply(
+        for (obs in observers_vars) {
+          obs$destroy()
+        }
+        observers_vars <<- lapply(
           X = vars,
           FUN = function(x) {
             ovars <- vars[vars != x]
