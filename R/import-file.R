@@ -191,7 +191,8 @@ import_file_ui <- function(id,
 #' @importFrom shinyWidgets updatePickerInput
 #' @importFrom readxl excel_sheets
 #' @importFrom rio import
-#' @importFrom rlang exec fn_fmls_names is_named is_function
+#' @importFrom rlang exec fn_fmls_names is_named is_function call2 expr
+#' @importFrom stats setNames
 #' @importFrom tools file_ext
 #' @importFrom utils head
 #' @importFrom toastui renderDatagrid2 datagrid
@@ -256,38 +257,46 @@ import_file_server <- function(id,
     ), {
       req(input$file)
       # req(input$skip_rows)
-      extension <- tools::file_ext(input$file$datapath)
-      if (isTRUE(extension %in% names(read_fns))) {
+      extension <- tolower(tools::file_ext(input$file$datapath))
+      read_fns_ext <- setNames(read_fns, tolower(names(read_fns)))
+      skip_rows <- input$skip_rows
+      if (!isTRUE(skip_rows >= 0))
+        skip_rows <- 0
+      if (isTRUE(extension %in% names(read_fns_ext))) {
         parameters <- list(
           file = input$file$datapath,
           sheet = input$sheet,
-          skip = input$skip_rows,
+          skip = skip_rows,
           dec = input$dec,
           encoding = input$encoding,
           na.strings = split_char(input$na_label)
         )
-        parameters <- parameters[which(names(parameters) %in% fn_fmls_names(read_fns[[extension]]))]
-        imported <- try(rlang::exec(read_fns[[extension]], !!!parameters), silent = TRUE)
-        code <- call2(read_fns[[extension]], !!!modifyList(parameters, list(file = input$file$name)))
+        parameters <- parameters[which(names(parameters) %in% fn_fmls_names(read_fns_ext[[extension]]))]
+        imported <- try(rlang::exec(read_fns_ext[[extension]], !!!parameters), silent = TRUE)
+        # reference the function by its position in `read_fns` rather than inlining its body in code
+        code <- call2(
+          expr(read_fns[[!!names(read_fns)[tolower(names(read_fns)) == extension][1]]]),
+          !!!modifyList(parameters, list(file = input$file$name))
+        )
       } else {
         if (is_excel(input$file$datapath)) {
           req(input$sheet)
           parameters <- list(
             file = input$file$datapath,
             which = input$sheet,
-            skip = input$skip_rows,
+            skip = skip_rows,
             na = split_char(input$na_label)
           )
         } else if (is_sas(input$file$datapath)) {
           parameters <- list(
             file = input$file$datapath,
-            skip = input$skip_rows,
+            skip = skip_rows,
             encoding = input$encoding
           )
         } else {
           parameters <- list(
             file = input$file$datapath,
-            skip = input$skip_rows,
+            skip = skip_rows,
             dec = input$dec,
             encoding = input$encoding,
             na.strings = split_char(input$na_label)
@@ -298,8 +307,13 @@ import_file_server <- function(id,
       }
 
       if (inherits(imported, "try-error")) {
-        imported <- try(rlang::exec(rio::import, !!!parameters[1]), silent = TRUE)
-        code <- call2("import", !!!list(file = input$file$name), .ns = "rio")
+        # retry with default parameters, but keep selected sheet for Excel files
+        parameters_retry <- parameters[intersect(names(parameters), c("file", "which"))]
+        imported_retry <- try(rlang::exec(rio::import, !!!parameters_retry), silent = TRUE)
+        if (!inherits(imported_retry, "try-error")) {
+          imported <- imported_retry
+          code <- call2("import", !!!modifyList(parameters_retry, list(file = input$file$name)), .ns = "rio")
+        }
       }
 
       if (inherits(imported, "try-error") || NROW(imported) < 1) {
@@ -378,10 +392,10 @@ import_file_server <- function(id,
 # utils -------------------------------------------------------------------
 
 is_excel <- function(path) {
-  isTRUE(tools::file_ext(path) %in% c("xls", "xlsx"))
+  isTRUE(tolower(tools::file_ext(path)) %in% c("xls", "xlsx"))
 }
 
 is_sas <- function(path) {
-  isTRUE(tools::file_ext(path) %in% c("sas7bdat"))
+  isTRUE(tolower(tools::file_ext(path)) %in% c("sas7bdat"))
 }
 
