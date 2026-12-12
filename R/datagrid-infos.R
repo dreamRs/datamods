@@ -60,7 +60,7 @@ describe_col_factor <- function(x, with_summary = TRUE) {
           names(two), ":", fmt_p(two, total)
         ),
         tags$div(
-          "Missing", ":", fmt_p(missing, total)
+          i18n("Missing:"), fmt_p(missing, total)
         ),
         tags$div(
           "\u00A0"

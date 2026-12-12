@@ -56,6 +56,6 @@ Suggests:
     validate
 VignetteBuilder: knitr
 Depends: 
-    R (>= 2.10)
+    R (>= 3.6.0)
 LazyData: true
 Config/roxygen2/version: 8.1.1
