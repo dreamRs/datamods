@@ -228,6 +228,15 @@ button_close_modal <- function() {
 }
 
 
+#' @importFrom bslib bs_current_theme is_bs_theme theme_version
+get_bs_version <- function() {
+  theme <- bslib::bs_current_theme()
+  if (!bslib::is_bs_theme(theme)) {
+    return(3)
+  }
+  as.numeric(bslib::theme_version(theme))
+}
+
 #' @importFrom bslib bs_current_theme is_bs_theme bs_get_variables
 get_primary_color <- function() {
   theme <- bslib::bs_current_theme()

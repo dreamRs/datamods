@@ -359,7 +359,8 @@ import_server <- function(id,
         n_row_label = validation_opts$n_row_label %||% "Valid number of rows",
         n_col_label = validation_opts$n_col_label %||% "Valid number of columns",
         btn_label = validation_opts$btn_label,
-        rules = validation_opts$rules
+        rules = validation_opts$rules,
+        bs_version = validation_opts$bs_version %||% get_bs_version()
       )
 
       observeEvent(validation_results$status(), {
