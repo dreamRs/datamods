@@ -15,3 +15,19 @@ test_that("import_copypaste_server works", {
     expect_is(session$getReturned()$data(), "data.frame")
   })
 })
+
+test_that("import_copypaste_server doesn't crash with 0 row data and i18n set", {
+  op <- options("datamods.i18n" = "fr")
+  on.exit(options(op))
+  shiny::testServer(import_copypaste_server, {
+    session$setInputs(data_pasted = 0) #to bypass ignoreInit = TRUE
+    session$setInputs(data_pasted = "x,y,z\n")
+    expect_identical(temporary_rv$status, "error")
+    expect_null(temporary_rv$data)
+  })
+})
+
+test_that("get_error_message works", {
+  expect_identical(get_error_message(try(stop("boom"), silent = TRUE)), "boom")
+  expect_is(get_error_message(data.frame()), "character")
+})

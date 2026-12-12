@@ -305,7 +305,7 @@ import_file_server <- function(id,
       if (inherits(imported, "try-error") || NROW(imported) < 1) {
 
         toggle_widget(inputId = "confirm", enable = FALSE)
-        insert_error(mssg = i18n(attr(imported, "condition")$message))
+        insert_error(mssg = get_error_message(imported))
         temporary_rv$status <- "error"
         temporary_rv$data <- NULL
         temporary_rv$name <- NULL

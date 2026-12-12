@@ -151,6 +151,23 @@ make_success_alert <- function(data,
   return(success_message)
 }
 
+#' Get message to display when import failed
+#'
+#' @param x Result of `try()` or imported data.
+#'
+#' @return a `character` string.
+#' @noRd
+get_error_message <- function(x) {
+  if (inherits(x, "try-error")) {
+    msg <- conditionMessage(attr(x, "condition"))
+    if (!isTRUE(nzchar(msg)))
+      msg <- i18n("Something went wrong...")
+  } else {
+    msg <- i18n("No data to display.")
+  }
+  msg
+}
+
 insert_error <- function(mssg = i18n("Something went wrong..."),
                          selector = "import",
                          session = shiny::getDefaultReactiveDomain()) {

@@ -79,3 +79,10 @@ test_that("i18n dont work if no list, no data.frame, no file", {
   label <- "something"
   expect_error(i18n_test(label))
 })
+
+
+test_that("i18n returns input if not a single string", {
+  l <- list(something = "quelque chose")
+  expect_null(i18n(NULL, l))
+  expect_identical(i18n(character(0), l), character(0))
+})

@@ -15,7 +15,7 @@
 #'
 #' @example examples/i18n.R
 i18n <- function(x, translations = i18n_translations()) {
-  if (is.null(translations))
+  if (is.null(translations) || length(x) != 1)
     return(x)
   if (is.list(translations) & !is.data.frame(translations)) {
     if (!x %in% names(translations)) {
