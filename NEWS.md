@@ -13,6 +13,10 @@
 * `update_variables_server()`: generated code matches conversion applied (factor to numeric, decimal separator, date format).
 * `select_group_server()`: observers are destroyed when variables change.
 * Validation in import modal uses the Bootstrap version of the current theme.
+* `get_data_packages()`: result is cached for the R session (new argument `use_cache`), dimensions of package datasets are also cached in `import_globalenv_server()`.
+* Columns summary in datagrid: faster computation of most common value, quotes are escaped in labels.
+* Translations: remaining hard-coded labels are translated, missing labels added to all languages, fixed Japanese translation file that couldn't be read.
+* `sample_server()`: fixed error when number of rows selected is greater than number of rows in data.
 
 
 # datamods 1.5.3
