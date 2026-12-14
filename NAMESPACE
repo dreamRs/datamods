@@ -47,7 +47,8 @@ export(winbox_update_factor)
 importFrom(bslib,
   bs_current_theme,
   bs_get_variables,
-  is_bs_theme
+  is_bs_theme,
+  theme_version
 )
 importFrom(classInt,classIntervals)
 importFrom(data.table,
@@ -126,6 +127,7 @@ importFrom(shiny,
   column,
   conditionalPanel,
   dateRangeInput,
+  debounce,
   downloadButton,
   downloadHandler,
   eventReactive,
@@ -226,7 +228,6 @@ importFrom(utils,
   modifyList,
   packageName,
   packageVersion,
-  type.convert,
-  write.csv
+  type.convert
 )
 importFrom(writexl,write_xlsx)

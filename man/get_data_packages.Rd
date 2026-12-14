@@ -4,7 +4,12 @@
 \alias{get_data_packages}
 \title{Get packages containing datasets}
 \usage{
-get_data_packages()
+get_data_packages(use_cache = TRUE)
+}
+\arguments{
+\item{use_cache}{Use the result of a previous call in the same R session,
+since listing datasets of all installed packages can be slow.
+Use \code{FALSE} to search again (e.g. after installing a package).}
 }
 \value{
 a character vector of packages names
