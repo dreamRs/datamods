@@ -2,6 +2,21 @@
 
 * Rename CSS class `show` to `show-block` (used internally).
 * `select_group_server()`: added argument `selected_r =` to set selected values.
+* `filter_data_server()`: fixed NA handling with dates, blank values filtered out by default, `defaults` matched on variable names, data no longer empty before filters are initialized, `code` / `expr` no longer depend on `filtered()`.
+* `edit_data_server()`: fixed adding a row when `update` / `delete` are reactive or data is empty, no warning with `only_callback = TRUE` when callback succeeded, CSV export without row names and with UTF-8 BOM.
+* Import modules: no longer crash when imported data has 0 row, `reset` also clears returned data, `name()` set for Google Sheets.
+* `import_file_server()`: keep selected sheet when retrying import, case-insensitive file extensions.
+* `import_url_server()`: only remote URLs are imported (no local files), R serialized formats refused by default, link is debounced.
+* `import_globalenv_server()`: package datasets take precedence over objects with the same name in global environment.
+* `create_column_server()`: expressions are evaluated in an environment containing only allowed functions, removed dependency to {esquisse}.
+* `cut_variable_server()` / `update_factor_server()`: keep previous changes, fixed duplicated breaks, sort levels alphabetically.
+* `update_variables_server()`: generated code matches conversion applied (factor to numeric, decimal separator, date format).
+* `select_group_server()`: observers are destroyed when variables change.
+* Validation in import modal uses the Bootstrap version of the current theme.
+* `get_data_packages()`: result is cached for the R session (new argument `use_cache`), dimensions of package datasets are also cached in `import_globalenv_server()`.
+* Columns summary in datagrid: faster computation of most common value, quotes are escaped in labels.
+* Translations: remaining hard-coded labels are translated, missing labels added to all languages, fixed Japanese translation file that couldn't be read.
+* `sample_server()`: fixed error when number of rows selected is greater than number of rows in data.
 
 
 # datamods 1.5.3

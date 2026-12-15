@@ -149,11 +149,14 @@ sample_server <- function(id, data_r = reactive(NULL)) {
       })
 
       sample_r <- reactive({
-        req(data_r())
-        if (input$choice == "proportion of rows") {
-          table_sample <- sample_prop(data = data_r(), prop = input$proportion_rows)
+        data <- req(data_r())
+        req(input$choice)
+        if (identical(input$choice, "proportion of rows")) {
+          table_sample <- sample_prop(data = data, prop = input$proportion_rows)
         } else {
-          table_sample <- sample_n(data = data_r(), n = input$number_rows)
+          # slider may not be updated yet with the number of rows of new data
+          n <- min(input$number_rows, nrow(data))
+          table_sample <- sample_n(data = data, n = n)
         }
         return(table_sample)
       })

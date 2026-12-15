@@ -104,6 +104,7 @@ cut_variable_ui <- function(id) {
 #' @importFrom toastui renderDatagrid2 datagrid grid_colorbar
 #' @importFrom rlang %||% call2 set_names expr syms
 #' @importFrom classInt classIntervals
+#' @importFrom utils hasName
 #'
 #' @rdname cut-variable
 cut_variable_server <- function(id, data_r = reactive(NULL)) {
@@ -173,12 +174,17 @@ cut_variable_server <- function(id, data_r = reactive(NULL)) {
       })
 
 
+      # start from rv$data to keep previous cuts
       data_cutted_r <- reactive({
-        data <- req(data_r())
+        data <- req(rv$data)
         variable <- req(input$variable)
+        req(hasName(data, variable))
+        # cut() fails with duplicated breaks (e.g. quantiles with many identical values)
+        breaks <- unique(breaks_r()$brks)
+        req(length(breaks) >= 2)
         data[[paste0(variable, "_cut")]] <- cut(
           x = data[[variable]],
-          breaks = breaks_r()$brks,
+          breaks = breaks,
           include.lowest = input$include_lowest,
           right = input$right
         )
@@ -188,7 +194,7 @@ cut_variable_server <- function(id, data_r = reactive(NULL)) {
             list(
               expr(cut(
                 !!!syms(list(x = variable)),
-                !!!list(breaks = breaks_r()$brks, include.lowest = input$include_lowest, right = input$right)
+                !!!list(breaks = breaks, include.lowest = input$include_lowest, right = input$right)
               ))
             ),
             paste0(variable, "_cut")

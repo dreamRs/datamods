@@ -79,3 +79,32 @@ test_that("i18n dont work if no list, no data.frame, no file", {
   label <- "something"
   expect_error(i18n_test(label))
 })
+
+
+test_that("i18n returns input if not a single string", {
+  l <- list(something = "quelque chose")
+  expect_null(i18n(NULL, l))
+  expect_identical(i18n(character(0), l), character(0))
+})
+
+
+test_that("all translation files can be read", {
+  files <- list.files(system.file("i18n", package = "datamods"), pattern = "\\.csv$", full.names = TRUE)
+  expect_true(length(files) > 0)
+  for (file in files) {
+    translations <- data.table::fread(file = file, encoding = "UTF-8", fill = TRUE)
+    expect_true(all(c("label", "translation") %in% names(translations)), info = basename(file))
+    expect_false(anyNA(translations$translation), info = basename(file))
+  }
+})
+
+
+test_that("new labels are translated", {
+  op <- options("datamods.i18n" = "fr")
+  on.exit(options(op))
+  expect_identical(i18n("Name", i18n_translations(package = "datamods")), "Nom")
+  expect_identical(
+    sprintf(i18n("%s obs. of %s variables", i18n_translations(package = "datamods")), 150, 5),
+    "150 obs. de 5 variables"
+  )
+})

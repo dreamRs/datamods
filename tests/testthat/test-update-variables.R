@@ -141,3 +141,37 @@ test_that("get_vars_to_convert works", {
 })
 
 
+
+
+test_that("convert_to generates code giving the same result", {
+  dat <- data.frame(
+    fct_num = factor(c("10", "20", "5")),
+    chr_dec = c("1,5", "2,25", "3"),
+    chr_date = c("01/02/2020", "15/03/2021", "31/12/2022"),
+    num_date = c(0, 10, 20),
+    chr_datetime = c("01/02/2020 10:00", "15/03/2021 11:30", "31/12/2022 23:59"),
+    stringsAsFactors = FALSE
+  )
+  check_code <- function(variable, new_class, ...) {
+    res <- convert_to(dat, variable, new_class, ...)
+    code <- attr(res, "code_03_convert")[[variable]]
+    expect_equal(eval(code, envir = dat), res[[variable]])
+  }
+  check_code("fct_num", "numeric", dec = ".")
+  check_code("chr_dec", "numeric", dec = ",")
+  check_code("chr_date", "date", format = "%d/%m/%Y", origin = "1970-01-01", dec = ".")
+  check_code("num_date", "date", format = "%Y-%m-%d", origin = "2000-01-01", dec = ".")
+  check_code("chr_datetime", "datetime", format = "%d/%m/%Y %H:%M", origin = "1970-01-01", dec = ".")
+  expect_identical(convert_to(dat, "fct_num", "numeric")$fct_num, c(10, 20, 5))
+})
+
+
+test_that("update_variables_server works with data not reactive", {
+  shiny::testServer(
+    update_variables_server,
+    args = list(data = iris, return_data_on_init = TRUE),
+    {
+      expect_is(variables_r(), "data.frame")
+    }
+  )
+})

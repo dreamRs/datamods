@@ -226,8 +226,8 @@ check_fun <- function(fun, what) {
   label <- as_label(enquo(what))
   if (inherits(fun, "formula")) {
     fun <- as_function(fun)
-    result <- try(fun(what))
-    if (inherits(result, "try-error") | !is.logical(result)) {
+    result <- try(fun(what), silent = TRUE)
+    if (inherits(result, "try-error") || !isTRUE(is.logical(result) && length(result) == 1 && !is.na(result))) {
       warning("Checking ", label, " must return a logical", call. = FALSE)
       return(FALSE)
     }

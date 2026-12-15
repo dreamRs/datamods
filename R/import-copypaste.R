@@ -100,6 +100,8 @@ import_copypaste_server <- function(id,
       temporary_rv$data <- NULL
       temporary_rv$name <- NULL
       temporary_rv$status <- NULL
+      imported_rv$data <- NULL
+      imported_rv$name <- NULL
     })
 
     output$container_valid_btn <- renderUI({
@@ -110,12 +112,12 @@ import_copypaste_server <- function(id,
 
     observeEvent(input$data_pasted, {
       req(input$data_pasted)
-      fread_args$tex <- input$data_pasted
+      fread_args$text <- input$data_pasted
       imported <- try(rlang::exec(data.table::fread, !!!fread_args), silent = TRUE)
 
       if (inherits(imported, "try-error") || NROW(imported) < 1) {
         toggle_widget(inputId = "confirm", enable = FALSE)
-        insert_error(mssg = i18n(attr(imported, "condition")$message))
+        insert_error(mssg = get_error_message(imported))
         temporary_rv$status <- "error"
         temporary_rv$data <- NULL
         temporary_rv$name <- NULL
@@ -132,6 +134,9 @@ import_copypaste_server <- function(id,
         )
         temporary_rv$status <- "success"
         temporary_rv$data <- imported
+        # name field may be disabled or untouched since last reset
+        if (is.null(temporary_rv$name))
+          temporary_rv$name <- if (isTruthy(input$name)) input$name else "clipboard_data"
       }
     }, ignoreInit = TRUE)
 

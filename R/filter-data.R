@@ -97,7 +97,6 @@ filter_data_server <- function(id,
       })
 
       rv_filters <- reactiveValues(mapping = NULL, mapping_na = NULL)
-      rv_code <- reactiveValues(expr = NULL, dplyr = NULL)
 
       output$placeholder_filters <- renderUI({
         data <- data()
@@ -120,6 +119,21 @@ filter_data_server <- function(id,
         return(filters$ui)
       })
 
+      # Wait for filter widgets to be rendered and initialized client-side
+      # before using their values, otherwise a NULL input lead to filter out
+      # all rows during one reactive cycle
+      inputs_ready <- function(data) {
+        mapping <- rv_filters$mapping
+        mapping_na <- rv_filters$mapping_na
+        with_na <- vapply(
+          X = names(mapping_na),
+          FUN = function(var) anyNA(data[[var]]),
+          FUN.VALUE = logical(1)
+        )
+        ids <- unlist(c(mapping, mapping_na[with_na]), use.names = FALSE)
+        all(ids %in% names(input))
+      }
+
       filter_values <- reactive({
         data <- data()
         req(data)
@@ -133,14 +147,14 @@ filter_data_server <- function(id,
         filter_inputs
       })
 
-      data_filtered <- reactive({
+      filters_r <- reactive({
         data <- data()
         req(data)
         req(all(names(rv_filters$mapping) %in% names(data)))
+        req(inputs_ready(data))
         filter_inputs <- lapply(
           X = rv_filters$mapping,
           FUN = function(x) {
-            # req(input[[x]])
             input[[x]]
           }
         )
@@ -150,17 +164,22 @@ filter_data_server <- function(id,
             input[[x]]
           }
         )
-        filters <- make_expr_filter(
+        make_expr_filter(
           filters = filter_inputs,
           filters_na = filter_nas,
           data = data,
-          data_name = isolate(name()) %||% "data"
+          data_name = name() %||% "data"
         )
-        rv_code$expr <- filters$expr
-        rv_code$dplyr <- filters$expr_dplyr
-        if (length(rv_code$expr) > 0) {
-          result <- eval_tidy(expr = rv_code$expr, data = data)
-          data[result, , drop = FALSE]
+      })
+
+      data_filtered <- reactive({
+        data <- data()
+        req(data)
+        filters <- filters_r()
+        if (length(filters$expr) > 0) {
+          result <- eval_tidy(expr = filters$expr, data = data)
+          # NA results are dropped rather than returned as rows full of NAs
+          data[result %in% TRUE, , drop = FALSE]
         } else {
           data
         }
@@ -170,8 +189,8 @@ filter_data_server <- function(id,
       return(list(
         filtered = data_filtered,
         values = filter_values,
-        code = reactive(rv_code$dplyr),
-        expr = reactive(rv_code$expr)
+        code = reactive(filters_r()$expr_dplyr),
+        expr = reactive(filters_r()$expr)
       ))
     }
   )
@@ -241,6 +260,14 @@ create_filters <- function(data,
       var <- var[!is.na(var)]
       id <- filters_id[[variable]]
       label <- labels[variable == vars]
+      # defaults are matched on variable name (or on label for backward compatibility)
+      default <- if (!is.null(defaults)) {
+        if (variable %in% names(defaults)) {
+          defaults[[variable]]
+        } else if (label %in% names(defaults)) {
+          defaults[[label]]
+        }
+      }
 
       tag_label <- tags$span(
         tags$label(
@@ -254,8 +281,8 @@ create_filters <- function(data,
 
       if (inherits(x = var, what = c("numeric", "integer"))) {
         params <- find_range_step(var)
-        if(!is.null(defaults) && label %in% names(defaults)){
-          params$range = defaults[[label]]
+        if (!is.null(default)) {
+          params$range <- default
         }
         if (identical(widget_num, "slider")) {
           tags$div(
@@ -287,8 +314,8 @@ create_filters <- function(data,
         # browser()
         var <- pretty(var)
         range_var <- range(var)
-        if(!is.null(defaults) && label %in% names(defaults)) {
-          range_var <- defaults[[label]]
+        if (!is.null(default)) {
+          range_var <- default
         }
         if (identical(widget_date, "slider")) {
           tags$div(
@@ -322,15 +349,20 @@ create_filters <- function(data,
         }
       } else {
         choices <- unique(as.character(sort(var)))
-        if ("" %in% choices)
-          choices <- append(choices, .empty_field_char)
-        choices <- tryCatch(choices[trimws(choices) != ""], error = function(e) {
+        choices <- tryCatch({
+          # empty or blank values can't be selected in widgets,
+          # they're grouped under a placeholder
+          blank <- trimws(choices) == ""
+          if (any(blank))
+            choices <- append(choices[!blank], .empty_field_char)
+          choices
+        }, error = function(e) {
           Encoding(choices[!validEnc(choices)]) <- "unknown"
           choices
         })
         selected <- choices
-        if(!is.null(defaults) && label %in% names(defaults)){
-          selected = defaults[[label]]
+        if (!is.null(default)) {
+          selected <- default
         }
         if (identical(widget_char, "picker")) {
           tags$div(
@@ -365,7 +397,7 @@ create_filters <- function(data,
               showValueAsTags = TRUE,
               zIndex = 9999,
               dropboxWrapper = paste0("#", ns("placeholder_filters"), " .datamods-filters-container"),
-              html = TRUE
+              html = FALSE
             )
           )
         } else {
@@ -442,6 +474,9 @@ make_expr_filter <- function(filters, filters_na, data, data_name) {
       values_expr <- NULL
       if (inherits(x = values, what = c("numeric", "integer"))) {
         data_range <- find_range_step(data_values)$range
+        # an empty bound in numericRangeInput gives NA: use data range instead
+        if (anyNA(values))
+          values[is.na(values)] <- data_range[is.na(values)]
         if (!isTRUE(all.equal(values, data_range))) {
           if (isTRUE(nas)) {
             if (anyNA(data_values)) {
@@ -463,8 +498,8 @@ make_expr_filter <- function(filters, filters_na, data, data_name) {
         } else {
           "%Y-%m-%d %H:%M:%S"
         }
-        data_values <- pretty(data_values)
-        data_range <- range(data_values, na.rm = TRUE)
+        # use pretty() only to compute range, NAs are removed by pretty()
+        data_range <- range(pretty(data_values), na.rm = TRUE)
         data_range <- format(data_range, format = date_fmt, tz = "UTC")
         if (!identical(format(values, format = date_fmt, tz = "UTC"), data_range)) {
           values <- format(values, format = date_fmt)
@@ -484,8 +519,10 @@ make_expr_filter <- function(filters, filters_na, data, data_name) {
         }
       } else {
         data_values <- unique(as.character(data_values))
-        if (.empty_field_char %in% values)
-          values[which(values == .empty_field_char)] <- ""
+        if (.empty_field_char %in% values) {
+          values <- values[values != .empty_field_char]
+          values <- c(values, data_values[!is.na(data_values) & trimws(data_values) == ""])
+        }
         if (!identical(sort(values), sort(data_values))) {
           if (length(values) == 0) {
             if (isTRUE(nas)) {

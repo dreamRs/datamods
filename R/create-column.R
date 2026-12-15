@@ -141,7 +141,6 @@ create_column_server <- function(id,
 
       output$columns <- renderUI({
         data <- req(rv$data)
-        col_type <- getFromNamespace("col_type", "esquisse")
         mapply(
           label = names(data),
           type = col_type(data),
@@ -169,7 +168,13 @@ create_column_server <- function(id,
       })
 
       observeEvent(input$remove, {
-        rv$data[[input$new_column]] <- NULL
+        name <- input$new_column
+        req(hasName(rv$data, name))
+        rv$data[[name]] <- NULL
+        attr(rv$data, "code") <- Reduce(
+          f = function(x, y) expr(!!x %>% !!y),
+          x = c(attr(rv$data, "code"), call2("mutate", !!!set_names(list(NULL), name)))
+        )
       })
       observeEvent(input$compute, {
         rv$feedback <- try_compute_column(
@@ -289,9 +294,11 @@ try_compute_column <- function(expression,
   if (!are_allowed_operations(funs, allowed_operations)) {
     return(alert_error(i18n("Some operations are not allowed")))
   }
+  # expression is evaluated in an environment containing only allowed functions
+  eval_env <- make_eval_env(allowed_operations)
   if (!isTruthy(by)) {
     result <- try(
-      eval_tidy(parse_expr(expression), data = rv$data),
+      eval_tidy(parse_expr(expression), data = rv$data, env = eval_env),
       silent = TRUE
     )
   } else {
@@ -299,7 +306,7 @@ try_compute_column <- function(expression,
       {
         dt <- as.data.table(rv$data)
         new_col <- NULL
-        dt[, new_col := eval_tidy(parse_expr(expression), data = .SD), by = by]
+        dt[, new_col := eval_tidy(parse_expr(expression), data = .SD, env = eval_env), by = by]
         dt$new_col
       },
       silent = TRUE
@@ -331,6 +338,27 @@ try_compute_column <- function(expression,
   )
 }
 
+#' Environment for evaluating expressions
+#'
+#' Contains only allowed functions, its parent is the empty environment,
+#' so that an expression can't access objects other than the data's columns
+#' (e.g. objects in global environment).
+#'
+#' @param allowed_operations Names of allowed functions.
+#'
+#' @return An `environment`.
+#' @noRd
+make_eval_env <- function(allowed_operations) {
+  eval_env <- new.env(parent = emptyenv())
+  for (fun in unique(allowed_operations)) {
+    f <- get0(fun, envir = globalenv(), mode = "function", inherits = TRUE)
+    if (!is.null(f))
+      assign(fun, f, envir = eval_env)
+  }
+  assign("pi", pi, envir = eval_env)
+  eval_env
+}
+
 are_allowed_operations <- function(x, allowed_operations) {
   all(
     x %in% allowed_operations
@@ -354,6 +382,55 @@ alert_error <- function(text) {
 }
 
 
+#' Type of variables
+#'
+#' @param x A `vector` or a `data.frame`.
+#'
+#' @return A `character` vector (one of `"discrete"`, `"id"`, `"time"`, `"continuous"` or `"other"`).
+#' @noRd
+col_type <- function(x) {
+  if (is.data.frame(x)) {
+    return(vapply(x, col_type, character(1), USE.NAMES = FALSE))
+  }
+  if (inherits(x, c("logical", "character", "factor", "AsIs"))) {
+    n <- length(x)
+    u <- length(unique(x))
+    if (u / n < 0.99 | u <= 30) {
+      return("discrete")
+    } else {
+      return("id")
+    }
+  }
+  if (inherits(x, c("Date", "POSIXct", "POSIXlt")))
+    return("time")
+  if (inherits(x, c("numeric", "integer", "double")))
+    return("continuous")
+  return("other")
+}
+
+#' Name of a column to insert in an expression
+#'
+#' @param x Column's name.
+#'
+#' @return Column's name with backticks if it is not a syntactic name.
+#' @noRd
+name_in_expr <- function(x) {
+  if (identical(make.names(x), x)) {
+    x
+  } else {
+    paste0("`", gsub("`", "\\\\`", x), "`")
+  }
+}
+
+#' Escape a string to be used in a JavaScript string between single quotes
+#' @noRd
+escape_js_string <- function(x) {
+  x <- gsub("\\\\", "\\\\\\\\", x)
+  x <- gsub("'", "\\\\'", x)
+  x <- gsub("\n", "\\\\n", x)
+  x
+}
+
 btn_column <- function(label, type, inputId) {
   icon <- switch (
     type,
@@ -375,7 +452,7 @@ btn_column <- function(label, type, inputId) {
     label,
     onclick = sprintf(
       "Shiny.setInputValue('%s', '%s', {priority: 'event'})",
-      inputId, label
+      inputId, escape_js_string(name_in_expr(label))
     )
   )
 }

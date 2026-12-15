@@ -49,7 +49,7 @@ edit_modal <- function(default = list(),
         style = css(border = "0 none", position = "absolute", top = "5px", right = "5px"),
         `data-bs-dismiss` = "modal",
         `data-dismiss` = "modal",
-        `aria-label` = "Close"
+        `aria-label` = i18n("Close")
       )
     ),
     footer = NULL,
@@ -451,7 +451,7 @@ confirmation_window <- function(inputId, ..., title = NULL) {
         class = "btn btn-link",
         style = css(border = "0 none", position = "absolute", top = "5px", right = "5px"),
         `data-bs-dismiss` = "modal",
-        `aria-label` = "Fermer"
+        `aria-label` = i18n("Close")
       ),
       title
     ),

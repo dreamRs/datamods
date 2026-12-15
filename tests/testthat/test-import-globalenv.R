@@ -41,3 +41,31 @@ test_that("list_pkg_data works", {
   expect_is(list_pkg_data("datasets"), "character")
 })
 
+
+
+test_that("get_env_data: package dataset takes precedence over object in environment", {
+  env <- new.env()
+  assign("iris", head(iris, 2), envir = env)
+  obj <- "iris"
+  attr(obj, "package") <- "datasets"
+  expect_identical(nrow(get_env_data(obj, env = env)), 150L)
+  expect_identical(nrow(get_env_data("iris", env = env)), 2L)
+})
+
+
+test_that("get_data_packages uses cache", {
+  pkgs <- get_data_packages(use_cache = FALSE)
+  expect_true("datasets" %in% pkgs)
+  expect_identical(get_data_packages(), pkgs)
+})
+
+
+test_that("get_dimensions caches dimensions of package datasets", {
+  objs <- c("iris", "mtcars")
+  attr(objs, "package") <- "datasets"
+  dims <- get_dimensions(objs)
+  expect_length(dims, 2)
+  expect_true(grepl("150", dims[[1]]))
+  expect_identical(.datamods_cache$dims[["datasets::iris"]], c(150L, 5L))
+  expect_identical(get_dimensions(objs), dims)
+})

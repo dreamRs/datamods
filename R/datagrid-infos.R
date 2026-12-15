@@ -1,5 +1,6 @@
 
 #' @importFrom htmltools tagList tags css
+#' @importFrom data.table uniqueN
 describe_col_char <- function(x, with_summary = TRUE) {
   tags$div(
     style = css(padding = "3px 0", fontSize = "x-small"),
@@ -12,7 +13,7 @@ describe_col_char <- function(x, with_summary = TRUE) {
       tagList(
         tags$hr(style = css(margin = "3px 0")),
         tags$div(
-          i18n("Unique:"), length(unique(x))
+          i18n("Unique:"), uniqueN(x)
         ),
         tags$div(
           i18n("Missing:"), sum(is.na(x))
@@ -22,7 +23,7 @@ describe_col_char <- function(x, with_summary = TRUE) {
           i18n("Most Common:"), gsub(
             pattern = "'",
             replacement = "\u07F4",
-            x = names(sort(table(x), decreasing = TRUE))[1]
+            x = most_common(x)
           )
         ),
         tags$div(
@@ -31,6 +32,26 @@ describe_col_char <- function(x, with_summary = TRUE) {
       )
     }
   )
+}
+
+#' Most frequent value of a vector
+#'
+#' Faster than `table()` on large vectors with many distinct values.
+#' Ties are broken by alphabetical order, NAs are ignored.
+#'
+#' @param x A `vector`.
+#'
+#' @return A `character` string or `NULL` if `x` contains only NAs.
+#' @noRd
+#' @importFrom data.table data.table setorderv .N
+most_common <- function(x) {
+  x <- x[!is.na(x)]
+  if (length(x) < 1)
+    return(NULL)
+  value <- NULL
+  counts <- data.table(value = as.character(x))[, .N, by = value]
+  setorderv(counts, c("N", "value"), order = c(-1L, 1L))
+  counts$value[1]
 }
 
 fmt_p <- function(val, tot) {
@@ -60,7 +81,7 @@ describe_col_factor <- function(x, with_summary = TRUE) {
           names(two), ":", fmt_p(two, total)
         ),
         tags$div(
-          "Missing", ":", fmt_p(missing, total)
+          i18n("Missing:"), fmt_p(missing, total)
         ),
         tags$div(
           "\u00A0"
@@ -211,7 +232,8 @@ construct_col_summary <- function(data) {
             "function(value) {",
             sprintf(
               "return '%s';",
-              gsub(replacement = "", pattern = "\n", x = doRenderTags(content))
+              # escape quotes, e.g. in translated labels
+              escape_js_string(gsub(replacement = "", pattern = "\n", x = doRenderTags(content)))
             ),
             "}"
           )

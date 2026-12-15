@@ -160,11 +160,11 @@ server <- function(input, output, session) {
       NULL
     }
   })
-  
+
   observeEvent(input$saveFilterButton,{
     savedFilterValues <<- res_filter$values()
   },ignoreInit = T)
-  
+
   defaults <- reactive({
     input$loadFilterButton
     savedFilterValues

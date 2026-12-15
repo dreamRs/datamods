@@ -24,7 +24,7 @@ show_data(
 
 \item{show_classes}{Show variables classes under variables names in table header.}
 
-\item{type}{Display table in a pop-up with \code{\link[shinyWidgets:sweetalert]{shinyWidgets::show_alert()}},
+\item{type}{Display table in a pop-up with \code{\link[shinyWidgets:show_alert]{shinyWidgets::show_alert()}},
 in modal window with \code{\link[shiny:showModal]{shiny::showModal()}} or in a WinBox window with \code{\link[shinyWidgets:WinBox]{shinyWidgets::WinBox()}}.}
 
 \item{width}{Width of the window, only used if \code{type = "popup"} or \code{type = "winbox"}.}

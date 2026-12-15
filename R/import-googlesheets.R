@@ -97,6 +97,8 @@ import_googlesheets_server <- function(id,
       temporary_rv$data <- NULL
       temporary_rv$name <- NULL
       temporary_rv$status <- NULL
+      imported_rv$data <- NULL
+      imported_rv$name <- NULL
     })
 
     output$container_confirm_btn <- renderUI({
@@ -105,20 +107,15 @@ import_googlesheets_server <- function(id,
       }
     })
 
-    observeEvent(input$trigger, {
-      if (identical(trigger_return, "change")) {
-        hideUI(selector = paste0("#", ns("confirm-button")))
-      }
-    })
-
     observeEvent(input$link, {
       req(input$link)
       imported <- try(read_gsheet(input$link), silent = TRUE)
       if (inherits(imported, "try-error") || NROW(imported) < 1) {
         toggle_widget(inputId = "confirm", enable = FALSE)
-        insert_error(mssg = i18n(attr(imported, "condition")$message))
+        insert_error(mssg = get_error_message(imported))
         temporary_rv$status <- "error"
         temporary_rv$data <- NULL
+        temporary_rv$name <- NULL
       } else {
         toggle_widget(inputId = "confirm", enable = TRUE)
         insert_alert(
@@ -132,6 +129,7 @@ import_googlesheets_server <- function(id,
         )
         temporary_rv$status <- "success"
         temporary_rv$data <- imported
+        temporary_rv$name <- "googlesheet_data"
       }
     }, ignoreInit = TRUE)
 
@@ -141,6 +139,7 @@ import_googlesheets_server <- function(id,
 
     observeEvent(input$confirm, {
       imported_rv$data <- temporary_rv$data
+      imported_rv$name <- temporary_rv$name
     })
 
     if (identical(trigger_return, "button")) {

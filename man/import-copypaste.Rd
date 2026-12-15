@@ -28,7 +28,7 @@ use \code{NULL} for no title or a \code{shiny.tag} for a custom one.}
 
 \item{btn_show_data}{Display or not a button to display data in a modal window if import is successful.}
 
-\item{show_data_in}{Where to display data: in a \code{"popup"} or in a \code{"modal"} window.}
+\item{show_data_in}{Where to display data: in a \code{"popup"}, in a \code{"modal"} window or in a \code{"winbox"} window (see \code{\link[=show_data]{show_data()}}).}
 
 \item{trigger_return}{When to update selected data:
 \code{"button"} (when user click on button) or

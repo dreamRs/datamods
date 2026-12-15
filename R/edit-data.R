@@ -81,7 +81,6 @@ edit_data_ui <- function(id) {
 #' @importFrom reactable renderReactable reactableOutput getReactableState
 #' @importFrom phosphoricons ph
 #' @importFrom writexl write_xlsx
-#' @importFrom utils write.csv
 #' @importFrom htmltools tagList
 #' @importFrom rlang is_function is_list
 #'
@@ -240,7 +239,8 @@ edit_data_server <- function(id,
         data <- as.data.table(data)
 
         for (var in data_rv$mandatory) {
-          if (!isTruthy(input[[var]])) {
+          # FALSE is a valid value for a mandatory logical field
+          if (!isTruthy(input[[var]]) && !isFALSE(input[[var]])) {
             notification_warning(
               title = i18n("Required field"),
               text = i18n("Please fill in the required fields"),
@@ -257,10 +257,12 @@ edit_data_server <- function(id,
               input[[x]] %||% NA
             }
           )
-          id <- max(data$.datamods_id) + 1
+          id <- max(c(0L, data$.datamods_id)) + 1L
+          with_update <- if (is.reactive(update)) update() else update
+          with_delete <- if (is.reactive(delete)) delete() else delete
           results_inputs[[".datamods_id"]] <- id
-          results_inputs[[".datamods_edit_update"]] <- if (update) list(btn_update(ns("update"))(id)) else NA
-          results_inputs[[".datamods_edit_delete"]] <- if (delete) list(btn_delete(ns("delete"))(id)) else NA
+          results_inputs[[".datamods_edit_update"]] <- if (isTRUE(with_update)) list(btn_update(ns("update"))(id)) else NA
+          results_inputs[[".datamods_edit_delete"]] <- if (isTRUE(with_delete)) list(btn_delete(ns("delete"))(id)) else NA
 
           new <- as.data.table(results_inputs)
 
@@ -269,13 +271,16 @@ edit_data_server <- function(id,
             format_edit_data(new, data_rv$colnames, data_rv$internal_colnames)
           )
 
-          if (isTruthy(res_callback) & !isTRUE(only_callback)) {
+          if (!isTruthy(res_callback)) {
+            NULL
+          } else if (isTRUE(only_callback)) {
+            removeModal()
+            TRUE
+          } else {
             data <- rbind(data, new[, .SD, .SDcols = !anyNA], use.names = TRUE, fill = TRUE)
             data_rv$data <- data
             removeModal()
             update_table(data, data_rv$colnames)
-          } else {
-            NULL
           }
         })
 
@@ -326,7 +331,8 @@ edit_data_server <- function(id,
         data <- as.data.table(data)
 
         for (var in data_rv$mandatory) {
-          if (!isTruthy(input[[var]])) {
+          # FALSE is a valid value for a mandatory logical field
+          if (!isTruthy(input[[var]]) && !isFALSE(input[[var]])) {
             notification_failure(
               title = i18n("Required field"),
               text = i18n("Please fill in the required fields"),
@@ -352,13 +358,16 @@ edit_data_server <- function(id,
               data_rv$internal_colnames
             )
           )
-          if (isTruthy(res_callback) & !isTRUE(only_callback)) {
+          if (!isTruthy(res_callback)) {
+            NULL
+          } else if (isTRUE(only_callback)) {
+            removeModal()
+            TRUE
+          } else {
             data_updated <- data_updated[order(.datamods_id)]
             data_rv$data <- copy(data_updated)
             removeModal()
             update_table(data_updated, data_rv$colnames)
-          } else {
-            NULL
           }
         })
         if (is.null(results_update)) {
@@ -412,14 +421,17 @@ edit_data_server <- function(id,
             )
           )
 
-          if (isTruthy(res_callback) & !isTRUE(only_callback)) {
+          if (!isTruthy(res_callback)) {
+            NULL
+          } else if (isTRUE(only_callback)) {
+            removeModal()
+            TRUE
+          } else {
             data <- data[.datamods_id != input$delete]
             data <- data[order(.datamods_id)]
             data_rv$data <- data
             removeModal()
             update_table(data, data_rv$colnames)
-          } else {
-            NULL
           }
         })
         if (is.null(results_delete)) {
@@ -502,9 +514,10 @@ edit_data_server <- function(id,
         },
         content = function(file) {
           data <- format_edit_data(data_rv$data, data_rv$colnames)
-          write.csv(
+          data.table::fwrite(
             x = data,
-            file = file
+            file = file,
+            bom = TRUE
           )
         }
       )

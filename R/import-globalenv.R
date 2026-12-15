@@ -92,7 +92,7 @@ import_globalenv_ui <- function(id,
 
 
 #' @param btn_show_data Display or not a button to display data in a modal window if import is successful.
-#' @param show_data_in Where to display data: in a `"popup"` or in a `"modal"` window.
+#' @param show_data_in Where to display data: in a `"popup"`, in a `"modal"` window or in a `"winbox"` window (see [show_data()]).
 #' @param trigger_return When to update selected data:
 #'  `"button"` (when user click on button) or
 #'  `"change"` (each time user select a dataset in the list).
@@ -126,6 +126,8 @@ import_globalenv_server <- function(id,
       temporary_rv$data <- NULL
       temporary_rv$name <- NULL
       temporary_rv$status <- NULL
+      imported_rv$data <- NULL
+      imported_rv$name <- NULL
     })
 
     output$container_valid_btn <- renderUI({
@@ -158,13 +160,6 @@ import_globalenv_server <- function(id,
     })
 
 
-    observeEvent(input$trigger, {
-      if (identical(trigger_return, "change")) {
-        hideUI(selector = paste0("#", ns("container_valid_btn")))
-      }
-    })
-
-
     observeEvent(input$data, {
       if (!isTruthy(input$data)) {
         toggle_widget(inputId = "confirm", enable = FALSE)
@@ -185,7 +180,7 @@ import_globalenv_server <- function(id,
 
         if (inherits(imported, "try-error") || NROW(imported) < 1) {
           toggle_widget(inputId = "confirm", enable = FALSE)
-          insert_error(mssg = i18n(attr(imported, "condition")$message))
+          insert_error(mssg = get_error_message(imported))
           temporary_rv$status <- "error"
           temporary_rv$data <- NULL
           temporary_rv$name <- NULL
@@ -257,6 +252,10 @@ import_globalenv_server <- function(id,
 
 #' Get packages containing datasets
 #'
+#' @param use_cache Use the result of a previous call in the same R session,
+#'  since listing datasets of all installed packages can be slow.
+#'  Use `FALSE` to search again (e.g. after installing a package).
+#'
 #' @return a character vector of packages names
 #' @export
 #'
@@ -268,11 +267,15 @@ import_globalenv_server <- function(id,
 #'   get_data_packages()
 #'
 #' }
-get_data_packages <- function() {
+get_data_packages <- function(use_cache = TRUE) {
+  if (isTRUE(use_cache) && !is.null(.datamods_cache$data_packages))
+    return(.datamods_cache$data_packages)
   suppressWarnings({
     pkgs <- data(package = .packages(all.available = TRUE))
   })
-  unique(pkgs$results[, 1])
+  pkgs <- unique(pkgs$results[, 1])
+  .datamods_cache$data_packages <- pkgs
+  pkgs
 }
 
 
@@ -309,9 +312,9 @@ get_env_data <- function(obj, env = globalenv()) {
   re <- regexpr(pattern = "\\(([^\\)]+)\\)", text = obj)
   obj_ <- substr(x = obj, start = re + 1, stop = re + attr(re, "match.length") - 2)
   obj <- gsub(pattern = "\\s.*", replacement = "", x = obj)
-  if (obj %in% ls(name = env)) {
-    get(x = obj, envir = env)
-  } else if (!is.null(pkg) && !identical(pkg, "")) {
+  # if a package is specified, it takes precedence over an object
+  # with the same name in the environment
+  if (!is.null(pkg) && !identical(pkg, "")) {
     res <- suppressWarnings(try(
       get(utils::data(list = obj, package = pkg, envir = environment())), silent = TRUE
     ))
@@ -319,6 +322,8 @@ get_env_data <- function(obj, env = globalenv()) {
       return(res)
     data(list = obj_, package = pkg, envir = environment())
     get(obj, envir = environment())
+  } else if (obj %in% ls(name = env)) {
+    get(x = obj, envir = env)
   } else {
     NULL
   }
@@ -330,10 +335,21 @@ get_dimensions <- function(objs) {
     return(NULL)
   dataframes_dims <- Map(
     f = function(name, pkg) {
-      attr(name, "package") <- pkg
-      tmp <- suppressWarnings(get_env_data(name))
-      if (is.data.frame(tmp)) {
-        sprintf("%d obs. of  %d variables", nrow(tmp), ncol(tmp))
+      in_pkg <- !identical(pkg, "")
+      # datasets from packages don't change: dimensions are cached
+      # to avoid loading all datasets each time a package is selected
+      key <- paste(pkg, name, sep = "::")
+      if (in_pkg && !is.null(.datamods_cache$dims[[key]])) {
+        dims <- .datamods_cache$dims[[key]]
+      } else {
+        attr(name, "package") <- pkg
+        tmp <- suppressWarnings(get_env_data(name))
+        dims <- if (is.data.frame(tmp)) c(nrow(tmp), ncol(tmp)) else NA
+        if (in_pkg)
+          .datamods_cache$dims[[key]] <- dims
+      }
+      if (!anyNA(dims)) {
+        sprintf(i18n("%s obs. of %s variables"), dims[1], dims[2])
       } else {
         i18n("Not a data.frame")
       }

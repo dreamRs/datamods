@@ -129,7 +129,7 @@ update_variables_server <- function(id,
 
       variables_r <- reactive({
         shiny::validate(
-          shiny::need(data(), i18n("No data to display."))
+          shiny::need(data_r(), i18n("No data to display."))
         )
         data <- data_r()
         if (isTRUE(return_data_on_init)) {
@@ -165,13 +165,13 @@ update_variables_server <- function(id,
 
         old_names <- data_inputs$name
         new_names <- data_inputs$name_toset
-        new_names[new_names == "Enter new name"] <- NA
+        new_names[new_names == i18n("Enter new name")] <- NA
         new_names[is.na(new_names)] <- old_names[is.na(new_names)]
         new_names[new_names == ""] <- old_names[new_names == ""]
 
 
         new_classes <- data_inputs$class_toset
-        new_classes[new_classes == "Select new class"] <- NA
+        new_classes[new_classes == i18n("Select new class")] <- NA
 
         data_sv <- variables_r()
         vars_to_change <- get_vars_to_convert(data_sv, setNames(as.list(new_classes), old_names))
@@ -357,8 +357,8 @@ add_var_toset <- function(data, var_name, default = "") {
 #'  grid_style_column grid_editor grid_editor_opts grid_selection_row
 update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, buttonId = NULL) {
 
-  data <- add_var_toset(data, "name", "Enter new name")
-  data <- add_var_toset(data, "class", "Select new class")
+  data <- add_var_toset(data, "name", i18n("Enter new name"))
+  data <- add_var_toset(data, "class", i18n("Select new class"))
 
   gridTheme <- getOption("datagrid.theme")
   if (length(gridTheme) < 1) {
@@ -374,7 +374,15 @@ update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, b
   grid <- grid_columns(
     grid = grid,
     columns = c("name", "name_toset", "class", "class_toset", "n_missing", "p_complete", "n_unique"),
-    header = c("Name", "New name", "Class", "New class", "Missing values", "Complete obs.", "Unique values"),
+    header = c(
+      i18n("Name"),
+      i18n("New name"),
+      i18n("Class"),
+      i18n("New class"),
+      i18n("Missing values"),
+      i18n("Complete obs."),
+      i18n("Unique values")
+    ),
     minWidth = 120
   )
   grid <- grid_format(
@@ -401,7 +409,7 @@ update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, b
     grid = grid,
     column = "class_toset",
     type = "select",
-    choices = c("Select new class", "character", "factor", "numeric", "integer", "date", "datetime")
+    choices = c(i18n("Select new class"), "character", "factor", "numeric", "integer", "date", "datetime")
   )
   grid <- grid_editor_opts(
     grid = grid,
@@ -432,7 +440,7 @@ update_variables_datagrid <- function(data, height = NULL, selectionId = NULL, b
 #' @noRd
 #'
 #' @importFrom utils type.convert
-#' @importFrom rlang sym expr
+#' @importFrom rlang sym expr call2 %||%
 #'
 #' @examples
 #' dat <- data.frame(
@@ -484,10 +492,20 @@ convert_to <- function(data,
       setNames(list(expr(as.factor(!!sym(variable)))), variable)
     )
   } else if (identical(new_class, "numeric")) {
-    data[[variable]] <- as.numeric(type.convert(data[[variable]], as.is = TRUE, ...))
+    x <- data[[variable]]
+    data[[variable]] <- as.numeric(type.convert(x, as.is = TRUE, ...))
+    dec <- args$dec %||% "."
+    # generated code must give the same result as the conversion above
+    code_expr <- if (!identical(dec, ".") && (is.character(x) || is.factor(x))) {
+      expr(as.numeric(type.convert(!!sym(variable), as.is = TRUE, dec = !!dec)))
+    } else if (is.factor(x)) {
+      expr(as.numeric(as.character(!!sym(variable))))
+    } else {
+      expr(as.numeric(!!sym(variable)))
+    }
     attr(data, "code_03_convert") <- c(
       attr(data, "code_03_convert"),
-      setNames(list(expr(as.numeric(!!sym(variable)))), variable)
+      setNames(list(code_expr), variable)
     )
   } else if (identical(new_class, "integer")) {
     data[[variable]] <- as.integer(x = data[[variable]], ...)
@@ -496,16 +514,18 @@ convert_to <- function(data,
       setNames(list(expr(as.integer(!!sym(variable)))), variable)
     )
   } else if (identical(new_class, "date")) {
-    data[[variable]] <- as.Date(x = data[[variable]], ...)
+    x <- data[[variable]]
+    data[[variable]] <- as.Date(x = x, ...)
     attr(data, "code_03_convert") <- c(
       attr(data, "code_03_convert"),
-      setNames(list(expr(as.Date(!!sym(variable), origin = !!args$origin))), variable)
+      setNames(list(code_convert_time("as.Date", x, variable, args)), variable)
     )
   } else if (identical(new_class, "datetime")) {
-    data[[variable]] <- as.POSIXct(x = data[[variable]], ...)
+    x <- data[[variable]]
+    data[[variable]] <- as.POSIXct(x = x, ...)
     attr(data, "code_03_convert") <- c(
       attr(data, "code_03_convert"),
-      setNames(list(expr(as.POSIXct(!!sym(variable)))), variable)
+      setNames(list(code_convert_time("as.POSIXct", x, variable, args)), variable)
     )
   }
   return(data)
@@ -518,9 +538,33 @@ convert_to <- function(data,
 
 
 
+#' Code to convert a variable to date or datetime
+#'
+#' Only arguments used by the conversion are kept: `format` for
+#' character/factor, `origin` for numeric.
+#'
+#' @param fun Name of the function to use.
+#' @param x Values converted.
+#' @param variable Name of the variable.
+#' @param args Arguments passed to conversion.
+#'
+#' @return A `call`.
+#' @noRd
+code_convert_time <- function(fun, x, variable, args) {
+  if ((is.character(x) || is.factor(x)) && !is.null(args$format)) {
+    call2(fun, sym(variable), format = args$format)
+  } else if (is.numeric(x) && !is.null(args$origin)) {
+    call2(fun, sym(variable), origin = args$origin)
+  } else {
+    call2(fun, sym(variable))
+  }
+}
+
+
+
 #' Get variable(s) to convert
 #'
-#' @param vars Output of [summary_vars()]
+#' @param vars Output of `summary_vars()`
 #' @param classes_input List of inputs containing new classes
 #'
 #' @return a `data.table`.
