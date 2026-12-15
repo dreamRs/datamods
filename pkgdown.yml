@@ -1,10 +1,10 @@
-pandoc: 3.1.11
-pkgdown: 2.1.3
+pandoc: 3.8.3
+pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   datamods: datamods.html
   i18n: i18n.html
-last_built: 2025-09-25T08:58Z
+last_built: 2026-12-15T08:43Z
 urls:
   reference: https://dreamrs.github.io/datamods/reference
   article: https://dreamrs.github.io/datamods/articles
