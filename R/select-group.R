@@ -53,10 +53,11 @@ select_group_ui <- function(
     X = seq_along(params),
     FUN = function(x) {
       input <- params[[x]]
+      input_id <- make_select_id(input$inputId)
       vs_args <- modifyList(
         x = vs_args,
         val = list(
-          inputId = ns(input$inputId),
+          inputId = ns(input_id),
           label = input$label,
           placeholder = input$placeholder,
           choices = input$selected,
@@ -71,7 +72,7 @@ select_group_ui <- function(
       if (is.null(vs_args$disableSelectAll)) vs_args$disableSelectAll <- TRUE
       tags$div(
         class = "select-group-item",
-        id = ns(paste0("container-", input$inputId)),
+        id = ns(paste0("container-", input_id)),
         do.call(shinyWidgets::virtualSelectInput, vs_args)
       )
     }
@@ -134,10 +135,11 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
           rv$vars <- vars_r
         }
         for (var in names(rv$data)) {
+          var_id <- make_select_id(var)
           if (var %in% rv$vars) {
-            showUI(id = paste0("container-", var))
+            showUI(id = paste0("container-", var_id))
           } else {
-            hideUI(id = paste0("container-", var))
+            hideUI(id = paste0("container-", var_id))
           }
         }
       })
@@ -145,15 +147,39 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
       observe({
         selected <- selected_r()
         if (!is.list(selected)) selected <- list()
-        lapply(
-          X = rv$vars,
+        data <- rv$data
+        vars <- rv$vars
+        if (is.null(data) || length(vars) < 1) {
+          return()
+        }
+        sel_values <- lapply(
+          X = setNames(vars, vars),
           FUN = function(x) {
-            vals <- sort(unique(rv$data[[x]]))
+            selected[[x]] %||% isolate(input[[make_select_id(x)]])
+          }
+        )
+        indicator_all <- compute_select_indicator(data, vars, sel_values)
+        if (all(indicator_all)) {
+          hideUI(selector = paste0("#", ns("reset_all")))
+        } else {
+          showUI(selector = paste0("#", ns("reset_all")))
+        }
+        lapply(
+          X = vars,
+          FUN = function(x) {
+            x_id <- make_select_id(x)
+            ovars <- vars[vars != x]
+            if (!isTruthy(sel_values[[x]]) && length(ovars) > 0) {
+              indicator <- compute_select_indicator(data, ovars, sel_values)
+              vals <- sort(unique(data[[x]][indicator]))
+            } else {
+              vals <- sort(unique(data[[x]]))
+            }
             shinyWidgets::updateVirtualSelect(
               session = session,
-              inputId = x,
+              inputId = x_id,
               choices = vals,
-              selected = selected[[x]] %||% isolate(input[[x]])
+              selected = sel_values[[x]]
             )
           }
         )
@@ -166,7 +192,7 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
             vals <- sort(unique(rv$data[[x]]))
             shinyWidgets::updateVirtualSelect(
               session = session,
-              inputId = x,
+              inputId = make_select_id(x),
               choices = vals
             )
           }
@@ -183,21 +209,19 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
         observers_vars <<- lapply(
           X = vars,
           FUN = function(x) {
+            x_id <- make_select_id(x)
             ovars <- vars[vars != x]
 
             observeEvent(
-              input[[x]],
+              input[[x_id]],
               {
                 data <- rv$data
-
-                indicator <- lapply(
-                  X = vars,
-                  FUN = function(x) {
-                    data[[x]] %inT% input[[x]]
-                  }
+                values <- lapply(
+                  X = setNames(vars, vars),
+                  FUN = function(v) input[[make_select_id(v)]]
                 )
-                indicator <- Reduce(f = `&`, x = indicator)
-                data <- data[indicator, ]
+                indicator <- compute_select_indicator(data, vars, values)
+                data <- data[indicator, , drop = FALSE]
 
                 if (all(indicator)) {
                   hideUI(selector = paste0("#", ns("reset_all")))
@@ -206,19 +230,20 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
                 }
 
                 for (i in ovars) {
-                  if (!isTruthy(input[[i]])) {
+                  i_id <- make_select_id(i)
+                  if (!isTruthy(input[[i_id]])) {
                     shinyWidgets::updateVirtualSelect(
                       session = session,
-                      inputId = i,
+                      inputId = i_id,
                       choices = sort(unique(data[[i]]))
                     )
                   }
                 }
 
-                if (!isTruthy(input[[x]])) {
+                if (!isTruthy(input[[x_id]])) {
                   shinyWidgets::updateVirtualSelect(
                     session = session,
-                    inputId = x,
+                    inputId = x_id,
                     choices = sort(unique(data[[x]]))
                   )
                 }
@@ -233,20 +258,60 @@ select_group_server <- function(id, data_r, vars_r, selected_r = reactive(list()
       return(reactive({
         data <- rv$data
         vars <- rv$vars
-        indicator <- lapply(
-          X = vars,
-          FUN = function(x) {
-            data[[x]] %inT% input[[x]]
-          }
-        )
-        indicator <- Reduce(f = `&`, x = indicator)
-        data <- data[indicator, ]
-        attr(data, "inputs") <- lapply(
+        if (is.null(data)) {
+          return(NULL)
+        }
+        values <- lapply(
           X = setNames(vars, vars),
-          FUN = function(x) input[[x]]
+          FUN = function(x) input[[make_select_id(x)]]
         )
+        indicator <- compute_select_indicator(data, vars, values)
+        data <- data[indicator, , drop = FALSE]
+        attr(data, "inputs") <- values
         return(data)
       }))
     }
   )
+}
+
+
+#' Sanitize variable name into a valid HTML/Shiny inputId
+#'
+#' Preserves simple ASCII identifiers for backward compatibility and encodes
+#' names containing spaces or special characters with [makeId()].
+#'
+#' @noRd
+make_select_id <- function(x) {
+  if (is.null(x)) {
+    return(NULL)
+  }
+  vapply(
+    X = as.character(x),
+    FUN = function(y) {
+      if (grepl("^[A-Za-z][A-Za-z0-9._-]*$", y)) {
+        y
+      } else {
+        paste0("var_", makeId(y))
+      }
+    },
+    FUN.VALUE = character(1),
+    USE.NAMES = FALSE
+  )
+}
+
+
+#' Compute logical row indicator for select_group filters
+#'
+#' @noRd
+compute_select_indicator <- function(data, vars, values) {
+  if (is.null(data) || length(vars) < 1) {
+    return(rep_len(TRUE, NROW(data)))
+  }
+  indicator <- lapply(
+    X = vars,
+    FUN = function(v) {
+      data[[v]] %inT% values[[v]]
+    }
+  )
+  Reduce(f = `&`, x = indicator)
 }
